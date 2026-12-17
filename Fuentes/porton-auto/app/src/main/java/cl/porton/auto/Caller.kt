@@ -49,7 +49,9 @@ object Caller {
         // Cooldown y estado se marcan antes de llamar: si el aviso o la llamada se
         // repiten por un rebote de geocerca, igual queremos frenarlos.
         Store.markCalled(ctx, gate)
-        if (auto && gate == Store.GATE_IN) Store.markAutoEntry(ctx)
+        if (auto) {
+            if (gate == Store.GATE_IN) Store.markAutoEntry(ctx) else Store.markAutoExit(ctx)
+        }
 
         if (!hasCallPermission(ctx)) {
             Store.log(ctx, "$label: falta el permiso de teléfono, aviso en pantalla")

@@ -36,6 +36,7 @@ object Store {
     private const val K_LAST_IN = "last_call_in"
     private const val K_LAST_OUT = "last_call_out"
     private const val K_LAST_AUTO_ENTRY = "last_auto_entry"
+    private const val K_LAST_AUTO_EXIT = "last_auto_exit"
     private const val K_ARMED = "exit_armed"
     private const val K_LOG = "log"
 
@@ -48,6 +49,14 @@ object Store {
      * portón de salida, y no queremos que eso dispare una llamada de salida.
      */
     const val ENTRY_GRACE_MS = 5 * 60 * 1000L
+
+    /**
+     * Después de una llamada automática de SALIDA se ignora el portón de entrada
+     * durante este tiempo: al salir se puede rozar su geocerca. Es más corto que
+     * [ENTRY_GRACE_MS] para que, si vuelves por algo que se te olvidó, la llamada
+     * de entrada funcione.
+     */
+    const val EXIT_GRACE_MS = 2 * 60 * 1000L
 
     private fun p(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -138,7 +147,11 @@ object Store {
         return elapsed in 0 until cooldownSeconds(ctx) * 1000L
     }
 
-    /** Marca la llamada. Solo se llama cuando la llamada realmente salió. */
+    /**
+     * Marca el inicio del cooldown. Se llama antes de intentar la llamada, no
+     * después: así un rebote de geocerca no repite el intento aunque la llamada
+     * haya terminado en el aviso para tocar.
+     */
     fun markCalled(ctx: Context, gate: String) =
         p(ctx).edit().putLong(lastCallKey(gate), System.currentTimeMillis()).apply()
 
@@ -147,6 +160,19 @@ object Store {
         p(ctx).edit()
             .putBoolean(K_INSIDE, true)
             .putLong(K_LAST_AUTO_ENTRY, System.currentTimeMillis())
+            .putLong(K_LAST_AUTO_EXIT, 0L)
+            .apply()
+
+    /**
+     * Marca una salida automática: pasa a AFUERA sin esperar a alejarse de la
+     * zona del condominio, así volver al rato (por algo olvidado) vuelve a abrir
+     * el portón de entrada.
+     */
+    fun markAutoExit(ctx: Context) =
+        p(ctx).edit()
+            .putBoolean(K_INSIDE, false)
+            .putLong(K_LAST_AUTO_EXIT, System.currentTimeMillis())
+            .putLong(K_LAST_AUTO_ENTRY, 0L)
             .apply()
 
     /** true si hace poco se llamó automáticamente al portón de entrada. */
@@ -155,9 +181,18 @@ object Store {
         return elapsed in 0 until ENTRY_GRACE_MS
     }
 
-    /** Al forzar el estado a mano se cierra el período de gracia. */
-    fun clearEntryGrace(ctx: Context) =
-        p(ctx).edit().putLong(K_LAST_AUTO_ENTRY, 0L).apply()
+    /** true si hace poco se llamó automáticamente al portón de salida. */
+    fun inExitGrace(ctx: Context): Boolean {
+        val elapsed = System.currentTimeMillis() - p(ctx).getLong(K_LAST_AUTO_EXIT, 0L)
+        return elapsed in 0 until EXIT_GRACE_MS
+    }
+
+    /** Al forzar el estado a mano se cierran los dos períodos de gracia. */
+    fun clearGraces(ctx: Context) =
+        p(ctx).edit()
+            .putLong(K_LAST_AUTO_ENTRY, 0L)
+            .putLong(K_LAST_AUTO_EXIT, 0L)
+            .apply()
 
     // ---------- Log visible en la UI ----------
 

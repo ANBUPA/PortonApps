@@ -23,7 +23,7 @@ dónde venías. La app mantiene un estado `ADENTRO / AFUERA` con cuatro geocerca
 | `home_zone` | tu casa | 300 m | Al **salir** → estado AFUERA |
 | `parked_zone` | tu casa | 60 m | Al **entrar** → estado ADENTRO. Al **salir** → arma el vigía de salida |
 | `gate_in` | portón de entrada | 150 m | Al entrar → si estoy AFUERA, llama al número de entrada |
-| `gate_out` | portón de salida | 150 m | Al entrar → si estoy ADENTRO, llama al número de salida |
+| `gate_out` | portón de salida | 150 m | Al entrar → si estoy ADENTRO, llama al número de salida y pasa a AFUERA |
 
 `home_zone` es más grande que `gate_in`, así que al llegar se cruza primero. Por
 eso entrar a `home_zone` **no** cambia el estado: si lo hiciera, bloquearía la
@@ -47,6 +47,11 @@ Además, cuando la app llama sola al portón de entrada pasa el estado a ADENTRO
 y durante 5 minutos ignora los eventos de salida, para que rozar el portón de
 salida al entrar no abra ese portón.
 
+Lo mismo al salir: cuando la app llama sola al portón de salida pasa el estado
+a AFUERA (sin esperar a alejarse 300 m del condominio) y durante 2 minutos
+ignora el portón de entrada, para que rozarlo al salir no lo abra. Así, si
+vuelves al rato por algo que se te olvidó, la llamada de entrada funciona.
+
 ## Límites que conviene saber antes
 
 - **10 metros no es posible.** El radio mínimo confiable de una geocerca es de
@@ -68,8 +73,10 @@ salida al entrar no abra ese portón.
 
 ### Opción A — GitHub Actions (sin instalar nada)
 
-1. Crea un repositorio nuevo en GitHub y sube el contenido de esta carpeta.
-2. El workflow `.github/workflows/build.yml` corre solo con el primer push.
+1. Haz push a la rama `main` del repositorio (o córrelo a mano desde
+   **Actions** → *Build APK* → *Run workflow*).
+2. El workflow está en `.github/workflows/build.yml`, en la raíz del
+   repositorio, y compila esta carpeta (`Fuentes/porton-auto`).
 3. Entra a la pestaña **Actions** → el último run → **Artifacts** →
    `porton-auto-debug-apk`.
 4. Descarga el ZIP en el teléfono, descomprime e instala el `app-debug.apk`

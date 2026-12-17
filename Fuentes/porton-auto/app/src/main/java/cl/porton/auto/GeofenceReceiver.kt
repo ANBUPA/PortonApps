@@ -15,10 +15,12 @@ import com.google.android.gms.location.GeofencingEvent
  *   entrar a ZONA_PARKED  -> estado = ADENTRO (llegué a la casa)
  *   salir de ZONA_PARKED  -> si ADENTRO, arma el vigía de salida
  *   entrar a PORTON_IN    -> si AFUERA, llamar al número de entrada y pasar a ADENTRO
- *   entrar a PORTON_OUT   -> si ADENTRO, llamar al número de salida
+ *   entrar a PORTON_OUT   -> si ADENTRO, llamar al número de salida y pasar a AFUERA
  *
  * Durante [Store.ENTRY_GRACE_MS] después de una entrada automática se ignoran
  * los eventos de salida: al entrar es normal rozar la geocerca del portón de salida.
+ * Lo mismo al revés: durante [Store.EXIT_GRACE_MS] después de una salida
+ * automática se ignora el portón de entrada.
  */
 class GeofenceReceiver : BroadcastReceiver() {
 
@@ -81,6 +83,10 @@ class GeofenceReceiver : BroadcastReceiver() {
                 if (!entering) return
                 if (Store.isInside(ctx)) {
                     Store.log(ctx, "Pasé por el portón de entrada pero ya estaba adentro: ignoro")
+                    return
+                }
+                if (Store.inExitGrace(ctx)) {
+                    Store.log(ctx, "Pasé por el portón de entrada recién saliendo: ignoro")
                     return
                 }
                 // auto = true: si la llamada sale, el estado pasa a ADENTRO aunque

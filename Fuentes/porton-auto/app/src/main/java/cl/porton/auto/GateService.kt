@@ -40,7 +40,6 @@ class GateService : Service() {
         private const val NOTIF_ID = 42
 
         const val ACTION_START = "cl.porton.auto.START"
-        const val ACTION_STOP = "cl.porton.auto.STOP"
         const val ACTION_CALL = "cl.porton.auto.CALL"
         const val ACTION_ARM_EXIT = "cl.porton.auto.ARM_EXIT"
         const val ACTION_DISARM_EXIT = "cl.porton.auto.DISARM_EXIT"
@@ -145,11 +144,6 @@ class GateService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                stopExitWatch(updateNotification = false)
-                stopSelf()
-                return START_NOT_STICKY
-            }
             ACTION_CALL -> {
                 val gate = intent.getStringExtra(EXTRA_GATE) ?: Store.GATE_IN
                 val reason = intent.getStringExtra(EXTRA_REASON) ?: "manual"

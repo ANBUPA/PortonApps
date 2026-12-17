@@ -64,13 +64,13 @@ class MainActivity : AppCompatActivity() {
 
         b.btnSimInside.setOnClickListener {
             Store.setInside(this, true)
-            Store.clearEntryGrace(this)
+            Store.clearGraces(this)
             Store.log(this, "Estado forzado a ADENTRO")
             refresh()
         }
         b.btnSimOutside.setOnClickListener {
             Store.setInside(this, false)
-            Store.clearEntryGrace(this)
+            Store.clearGraces(this)
             Store.log(this, "Estado forzado a AFUERA")
             refresh()
         }
