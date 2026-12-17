@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
 
 /**
@@ -33,6 +34,11 @@ class GeofenceReceiver : BroadcastReceiver() {
 
         if (event.hasError()) {
             Store.log(context, "Error de geocerca: código ${event.errorCode}")
+            // GEOFENCE_NOT_AVAILABLE (1000): se apagó la ubicación y Android
+            // borró las geocercas. La próxima vez que se abra la app las repone.
+            if (event.errorCode == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE) {
+                Store.clearRegistered(context)
+            }
             return
         }
 

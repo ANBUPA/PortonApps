@@ -37,6 +37,7 @@ object Store {
     private const val K_LAST_OUT = "last_call_out"
     private const val K_LAST_AUTO_ENTRY = "last_auto_entry"
     private const val K_LAST_AUTO_EXIT = "last_auto_exit"
+    private const val K_LAST_REGISTER = "last_register"
     private const val K_ARMED = "exit_armed"
     private const val K_LOG = "log"
 
@@ -193,6 +194,29 @@ object Store {
             .putLong(K_LAST_AUTO_ENTRY, 0L)
             .putLong(K_LAST_AUTO_EXIT, 0L)
             .apply()
+
+    // ---------- Registro de geocercas ----------
+
+    /**
+     * Abrir la app solo vuelve a registrar las geocercas si el último registro
+     * tiene más de este tiempo. Registrar estando dentro del radio de un portón
+     * hace que Android no avise la entrada a ese portón, así que abrir la app
+     * cerca de los portones no debe registrar de nuevo cada vez.
+     */
+    const val REGISTER_MAX_AGE_MS = 12 * 60 * 60 * 1000L
+
+    fun markRegistered(ctx: Context) =
+        p(ctx).edit().putLong(K_LAST_REGISTER, System.currentTimeMillis()).apply()
+
+    /** Fuerza un nuevo registro la próxima vez que se abra la app. */
+    fun clearRegistered(ctx: Context) =
+        p(ctx).edit().putLong(K_LAST_REGISTER, 0L).apply()
+
+    /** true si nunca se registró, se perdió el registro o ya pasó [REGISTER_MAX_AGE_MS]. */
+    fun registrationStale(ctx: Context): Boolean {
+        val elapsed = System.currentTimeMillis() - p(ctx).getLong(K_LAST_REGISTER, 0L)
+        return elapsed !in 0 until REGISTER_MAX_AGE_MS
+    }
 
     // ---------- Log visible en la UI ----------
 

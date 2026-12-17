@@ -97,8 +97,12 @@ class MainActivity : AppCompatActivity() {
             askPermissions()
         } else if (Store.isEnabled(this)) {
             // Las geocercas se pierden si se apagó la ubicación del teléfono o se
-            // borraron los datos de Play Services. Abrir la app las repone.
-            Geofences.register(this)
+            // borraron los datos de Play Services. Abrir la app las repone, pero
+            // solo si hace falta: registrar estando dentro del radio de un portón
+            // hace que Android no avise la entrada a ese portón.
+            if (Store.registrationStale(this)) {
+                Geofences.register(this)
+            }
             GateService.start(this)
         }
     }

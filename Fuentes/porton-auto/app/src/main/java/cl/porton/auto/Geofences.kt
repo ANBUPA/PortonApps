@@ -82,8 +82,12 @@ object Geofences {
 
         client(ctx).removeGeofences(pendingIntent(ctx)).addOnCompleteListener {
             client(ctx).addGeofences(request, pendingIntent(ctx))
-                .addOnSuccessListener { Store.log(ctx, "Geocercas registradas (4)") }
+                .addOnSuccessListener {
+                    Store.markRegistered(ctx)
+                    Store.log(ctx, "Geocercas registradas (4)")
+                }
                 .addOnFailureListener { e ->
+                    Store.clearRegistered(ctx)
                     Store.log(ctx, "Error registrando geocercas: ${e.message}")
                     onError?.invoke(e.message ?: "error desconocido")
                 }
@@ -93,6 +97,7 @@ object Geofences {
 
     fun unregister(ctx: Context) {
         client(ctx).removeGeofences(pendingIntent(ctx))
+        Store.clearRegistered(ctx)
         Store.log(ctx, "Geocercas eliminadas")
     }
 }
