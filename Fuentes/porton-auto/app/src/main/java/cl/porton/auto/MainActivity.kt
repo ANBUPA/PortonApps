@@ -267,7 +267,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun refresh() {
         val state = if (Store.isInside(this)) "ADENTRO del condominio" else "AFUERA"
-        val armed = if (Store.isExitArmed(this)) " · vigía de salida armado" else ""
+        val armed = Store.watchGate(this)
+            ?.let { " · vigía de ${Caller.label(it).lowercase()} activo" } ?: ""
         val perms = buildString {
             if (!hasFineLocation()) append(" · falta ubicación")
             if (!hasBackgroundLocation()) append(" · falta ubicación 24/7")

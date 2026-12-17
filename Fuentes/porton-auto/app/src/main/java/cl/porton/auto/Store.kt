@@ -38,7 +38,9 @@ object Store {
     private const val K_LAST_AUTO_ENTRY = "last_auto_entry"
     private const val K_LAST_AUTO_EXIT = "last_auto_exit"
     private const val K_LAST_REGISTER = "last_register"
-    private const val K_ARMED = "exit_armed"
+    private const val K_WATCH = "watch_gate"
+    /** Clave de la versión 1.1 (solo había vigía de salida); se borra al usarla. */
+    private const val K_ARMED_OLD = "exit_armed"
     private const val K_LOG = "log"
 
     const val GATE_IN = "in"
@@ -58,6 +60,16 @@ object Store {
      * de entrada funcione.
      */
     const val EXIT_GRACE_MS = 2 * 60 * 1000L
+
+    /**
+     * Radio de la zona de aproximación, centrada en el portón de entrada. Grande
+     * a propósito: con el teléfono bloqueado Android puede tardar en notar que
+     * entraste, y aun así queda tiempo para armar el vigía de entrada.
+     */
+    const val APPROACH_RADIUS_M = 1500f
+
+    /** Líneas que guarda el registro. El vigía anota cada lectura. */
+    private const val LOG_MAX_LINES = 250
 
     private fun p(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -132,8 +144,10 @@ object Store {
     fun isInside(ctx: Context) = p(ctx).getBoolean(K_INSIDE, false)
     fun setInside(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean(K_INSIDE, v).apply()
 
-    fun isExitArmed(ctx: Context) = p(ctx).getBoolean(K_ARMED, false)
-    fun setExitArmed(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean(K_ARMED, v).apply()
+    /** Portón que vigila el vigía ([GATE_IN] o [GATE_OUT]), o null si está apagado. */
+    fun watchGate(ctx: Context): String? = p(ctx).getString(K_WATCH, null)
+    fun setWatchGate(ctx: Context, gate: String?) =
+        p(ctx).edit().putString(K_WATCH, gate).remove(K_ARMED_OLD).apply()
 
     fun phoneFor(ctx: Context, gate: String) =
         if (gate == GATE_IN) inPhone(ctx) else outPhone(ctx)
@@ -224,7 +238,7 @@ object Store {
         val stamp = java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.getDefault())
             .format(java.util.Date())
         val old = p(ctx).getString(K_LOG, "") ?: ""
-        val merged = ("[$stamp] $line\n" + old).lines().take(60).joinToString("\n")
+        val merged = ("[$stamp] $line\n" + old).lines().take(LOG_MAX_LINES).joinToString("\n")
         p(ctx).edit().putString(K_LOG, merged).apply()
     }
 

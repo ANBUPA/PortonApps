@@ -21,6 +21,7 @@ object Geofences {
     const val ID_PARKED = "parked_zone"   // zona chica en la casa: entrar = llegué / salir = voy saliendo
     const val ID_GATE_IN = "gate_in"      // portón de entrada
     const val ID_GATE_OUT = "gate_out"    // portón de salida
+    const val ID_APPROACH = "approach_zone" // zona grande alrededor del portón de entrada: arma el vigía de entrada
 
     private fun client(ctx: Context): GeofencingClient =
         LocationServices.getGeofencingClient(ctx.applicationContext)
@@ -69,7 +70,10 @@ object Geofences {
             fence(ID_HOME, Store.homeLat(ctx), Store.homeLng(ctx), Store.homeRadius(ctx), enter or exit),
             fence(ID_PARKED, Store.homeLat(ctx), Store.homeLng(ctx), Store.parkedRadius(ctx), enter or exit),
             fence(ID_GATE_IN, Store.inLat(ctx), Store.inLng(ctx), Store.inRadius(ctx), enter),
-            fence(ID_GATE_OUT, Store.outLat(ctx), Store.outLng(ctx), Store.outRadius(ctx), enter)
+            fence(ID_GATE_OUT, Store.outLat(ctx), Store.outLng(ctx), Store.outRadius(ctx), enter),
+            // Con el teléfono bloqueado Android puede tardar en ubicarte: una
+            // zona grande se detecta con tiempo de sobra para armar el vigía.
+            fence(ID_APPROACH, Store.inLat(ctx), Store.inLng(ctx), Store.APPROACH_RADIUS_M, enter or exit)
         )
 
         val request = GeofencingRequest.Builder()
@@ -84,7 +88,7 @@ object Geofences {
             client(ctx).addGeofences(request, pendingIntent(ctx))
                 .addOnSuccessListener {
                     Store.markRegistered(ctx)
-                    Store.log(ctx, "Geocercas registradas (4)")
+                    Store.log(ctx, "Geocercas registradas (${list.size})")
                 }
                 .addOnFailureListener { e ->
                     Store.clearRegistered(ctx)

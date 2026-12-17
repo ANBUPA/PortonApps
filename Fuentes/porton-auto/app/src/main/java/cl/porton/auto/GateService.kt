@@ -29,9 +29,16 @@ import com.google.android.gms.location.Priority
  * Servicio en primer plano. Cumple tres funciones:
  *  1. Mantener el proceso vivo (clave en Xiaomi/Huawei/Samsung, que matan apps).
  *  2. Colocar la llamada al portón (vía [Caller]).
- *  3. Hacer el "vigía de salida": seguimiento de alta precisión, acotado en
- *     tiempo, para el caso en que el portón de salida queda tan cerca de la
- *     casa que la geocerca nunca alcanza a generar un evento de ENTRADA.
+ *  3. Hacer el "vigía": seguimiento GPS frecuente y acotado en tiempo hacia un
+ *     portón. Las geocercas solas avisan tarde con el teléfono bloqueado (en
+ *     un trayecto corto Android puede no ubicarte hasta que ya estás en el
+ *     portón), así que el vigía mide la distancia de verdad.
+ *
+ *     - Vigía de ENTRADA: se arma al entrar a la zona de aproximación (o a la
+ *       del condominio) estando AFUERA. Llama al estar a menos del radio del
+ *       portón de entrada.
+ *     - Vigía de SALIDA: se arma al alejarse del estacionamiento estando
+ *       ADENTRO. Llama al estar a menos de la distancia de disparo de salida.
  */
 class GateService : Service() {
 
@@ -41,26 +48,29 @@ class GateService : Service() {
 
         const val ACTION_START = "cl.porton.auto.START"
         const val ACTION_CALL = "cl.porton.auto.CALL"
-        const val ACTION_ARM_EXIT = "cl.porton.auto.ARM_EXIT"
-        const val ACTION_DISARM_EXIT = "cl.porton.auto.DISARM_EXIT"
+        const val ACTION_ARM_WATCH = "cl.porton.auto.ARM_WATCH"
+        const val ACTION_DISARM_WATCH = "cl.porton.auto.DISARM_WATCH"
 
         const val EXTRA_GATE = "gate"
         const val EXTRA_REASON = "reason"
         const val EXTRA_FORCE = "force"
         const val EXTRA_AUTO = "auto"
 
-        /** Cuánto tiempo vigila la ubicación de cerca antes de rendirse. */
-        private const val WATCH_TIMEOUT_MS = 12 * 60 * 1000L
-        private const val WATCH_INTERVAL_MS = 8_000L
+        /** Cuánto tiempo vigila antes de rendirse. */
+        private const val WATCH_TIMEOUT_MS = 15 * 60 * 1000L
+        private const val WATCH_INTERVAL_MS = 5_000L
 
-        /** Lecturas con peor precisión que esto se descartan (GPS bajo techo). */
-        private const val MAX_ACCURACY_M = 25f
-        /** Cuánto tiene que bajar la distancia entre lecturas para contar como acercamiento. */
-        private const val MIN_APPROACH_STEP_M = 3f
-        /** Debajo de esta velocidad el auto se considera detenido (si el GPS la informa). */
-        private const val MIN_SPEED_MPS = 1.5f
-        /** Lecturas seguidas acercándose que se exigen antes de llamar. */
-        private const val APPROACH_READINGS = 2
+        /** Lecturas con peor precisión que esto se descartan. */
+        private const val MAX_ACCURACY_M = 40f
+
+        /**
+         * Si el estacionamiento queda a menos de (disparo de salida + este
+         * margen) del portón de salida, estar detenido cerca del portón no
+         * prueba que vas saliendo: se exige haberse acercado.
+         */
+        private const val PARKED_MARGIN_M = 30f
+        /** Cuánto hay que acercarse en ese caso, respecto de la lectura más lejana. */
+        private const val MIN_APPROACH_M = 15f
 
         fun start(ctx: Context) = send(ctx, Intent(ctx, GateService::class.java).setAction(ACTION_START))
 
@@ -69,8 +79,8 @@ class GateService : Service() {
         }
 
         /**
-         * @param auto true si viene de una geocerca o del vigía. Una llamada de
-         *   entrada automática pasa el estado a ADENTRO.
+         * @param auto true si viene de una geocerca o del vigía. Una llamada
+         *   automática cambia el estado (entrada -> ADENTRO, salida -> AFUERA).
          */
         fun callGate(ctx: Context, gate: String, reason: String, force: Boolean = false, auto: Boolean = false) {
             if (!hasLocationPermission(ctx)) {
@@ -90,11 +100,13 @@ class GateService : Service() {
             )
         }
 
-        fun armExit(ctx: Context) =
-            send(ctx, Intent(ctx, GateService::class.java).setAction(ACTION_ARM_EXIT))
+        /** Arma el vigía hacia [gate] ([Store.GATE_IN] o [Store.GATE_OUT]). */
+        fun armWatch(ctx: Context, gate: String) =
+            send(ctx, Intent(ctx, GateService::class.java).setAction(ACTION_ARM_WATCH).putExtra(EXTRA_GATE, gate))
 
-        fun disarmExit(ctx: Context) =
-            send(ctx, Intent(ctx, GateService::class.java).setAction(ACTION_DISARM_EXIT))
+        /** Apaga el vigía si está vigilando [gate]; con null, cualquiera. */
+        fun disarmWatch(ctx: Context, gate: String? = null) =
+            send(ctx, Intent(ctx, GateService::class.java).setAction(ACTION_DISARM_WATCH).putExtra(EXTRA_GATE, gate))
 
         fun hasLocationPermission(ctx: Context) =
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -117,27 +129,30 @@ class GateService : Service() {
 
     private lateinit var fused: FusedLocationProviderClient
     private val handler = Handler(Looper.getMainLooper())
-    private var watching = false
+
+    /** Portón que se está vigilando, o null si el vigía está apagado. */
+    private var watchGate: String? = null
+    /** Distancia más lejana medida en este vigía (para saber si nos acercamos). */
+    private var maxDistance = 0f
     private var lastDistance: Float? = null
-    private var approachStreak = 0
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val loc = result.lastLocation ?: return
-            onExitWatchLocation(loc)
+            onWatchLocation(loc)
         }
     }
 
     private val timeoutRunnable = Runnable {
-        Store.log(this, "Vigía de salida agotado por tiempo, se apaga")
-        stopExitWatch()
+        Store.log(this, "Vigía de ${Caller.label(watchGate ?: Store.GATE_OUT)} agotado por tiempo, se apaga")
+        stopWatch()
     }
 
     override fun onCreate() {
         super.onCreate()
         fused = LocationServices.getFusedLocationProviderClient(this)
         // Si Android mató el proceso con el vigía armado, ese seguimiento ya no existe.
-        Store.setExitArmed(this, false)
+        Store.setWatchGate(this, null)
         createChannels()
         goForeground()
     }
@@ -151,13 +166,16 @@ class GateService : Service() {
                 val auto = intent.getBooleanExtra(EXTRA_AUTO, false)
                 doCall(gate, reason, force, auto)
             }
-            ACTION_ARM_EXIT -> startExitWatch()
-            ACTION_DISARM_EXIT -> stopExitWatch()
+            ACTION_ARM_WATCH -> startWatch(intent.getStringExtra(EXTRA_GATE) ?: Store.GATE_OUT)
+            ACTION_DISARM_WATCH -> {
+                val gate = intent.getStringExtra(EXTRA_GATE)
+                if (gate == null || gate == watchGate) stopWatch() else goForeground()
+            }
             else -> goForeground()
         }
 
         // Una prueba manual con la app desactivada no debe dejar el servicio vivo.
-        if (!Store.isEnabled(this) && !watching) {
+        if (!Store.isEnabled(this) && watchGate == null) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -167,7 +185,7 @@ class GateService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        stopExitWatch(updateNotification = false)
+        stopWatch(updateNotification = false)
         super.onDestroy()
     }
 
@@ -177,92 +195,117 @@ class GateService : Service() {
 
     private fun doCall(gate: String, reason: String, force: Boolean, auto: Boolean) {
         Caller.call(this, gate, reason, force, auto)
-        // Pase lo que pase (llamó, avisó o estaba en cooldown) el vigía ya cumplió.
-        if (gate == Store.GATE_OUT) stopExitWatch() else goForeground()
+        // Pase lo que pase (llamó, avisó o estaba en cooldown) el vigía de ese
+        // portón ya cumplió.
+        if (gate == watchGate) stopWatch() else goForeground()
     }
 
     // ------------------------------------------------------------------
-    // Vigía de salida
+    // Vigía
     // ------------------------------------------------------------------
 
     @SuppressLint("MissingPermission")
-    private fun startExitWatch() {
-        if (watching) return
+    private fun startWatch(gate: String) {
+        if (watchGate == gate) return
         if (!Store.isConfigured(this)) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            Store.log(this, "Vigía de salida: falta permiso de ubicación precisa")
+            Store.log(this, "Vigía: falta permiso de ubicación precisa")
             return
         }
+        if (watchGate != null) stopWatch(updateNotification = false)
 
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, WATCH_INTERVAL_MS)
-            .setMinUpdateDistanceMeters(5f)
+            .setMinUpdateIntervalMillis(WATCH_INTERVAL_MS / 2)
+            .setMinUpdateDistanceMeters(3f)
             .setWaitForAccurateLocation(false)
             .build()
 
         try {
             fused.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
-            watching = true
+            watchGate = gate
+            maxDistance = 0f
             lastDistance = null
-            approachStreak = 0
-            Store.setExitArmed(this, true)
+            Store.setWatchGate(this, gate)
             handler.removeCallbacks(timeoutRunnable)
             handler.postDelayed(timeoutRunnable, WATCH_TIMEOUT_MS)
-            Store.log(this, "Vigía de salida activo (cada ${WATCH_INTERVAL_MS / 1000}s)")
+            Store.log(this, "Vigía de ${Caller.label(gate)} activo (cada ${WATCH_INTERVAL_MS / 1000}s)")
             goForeground()
         } catch (e: Exception) {
             Store.log(this, "No se pudo activar el vigía: ${e.message}")
         }
     }
 
-    private fun stopExitWatch(updateNotification: Boolean = true) {
+    private fun stopWatch(updateNotification: Boolean = true) {
         handler.removeCallbacks(timeoutRunnable)
-        if (watching) {
+        if (watchGate != null) {
             fused.removeLocationUpdates(locationCallback)
-            watching = false
+            watchGate = null
         }
+        maxDistance = 0f
         lastDistance = null
-        approachStreak = 0
-        Store.setExitArmed(this, false)
+        Store.setWatchGate(this, null)
         if (updateNotification) goForeground()
     }
 
-    private fun onExitWatchLocation(loc: Location) {
-        if (!Store.isInside(this)) {
-            stopExitWatch()
+    private fun onWatchLocation(loc: Location) {
+        val gate = watchGate ?: return
+        val label = Caller.label(gate)
+
+        // El vigía de salida solo tiene sentido ADENTRO y el de entrada AFUERA.
+        val inside = Store.isInside(this)
+        if ((gate == Store.GATE_OUT && !inside) || (gate == Store.GATE_IN && inside)) {
+            stopWatch()
             return
         }
 
-        // Bajo techo el GPS salta decenas de metros: esas lecturas no sirven
-        // para decidir si el auto se está moviendo.
+        val distance = distanceTo(loc, gate)
+        val acc = if (loc.hasAccuracy()) "±${loc.accuracy.toInt()} m" else "±? m"
+        val speed = if (loc.hasSpeed()) "%.1f m/s".format(loc.speed) else "? m/s"
+
         if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) {
+            Store.log(this, "Vigía $label: ${distance.toInt()} m $acc $speed (descartada por precisión)")
             goForeground(lastDistance)
             return
         }
 
-        val out = FloatArray(1)
-        Location.distanceBetween(
-            loc.latitude, loc.longitude,
-            Store.outLat(this), Store.outLng(this),
-            out
-        )
-        val distance = out[0]
-        val previous = lastDistance
+        maxDistance = maxOf(maxDistance, distance)
         lastDistance = distance
+        Store.log(this, "Vigía $label: ${distance.toInt()} m $acc $speed")
 
-        // La primera lectura solo fija la referencia: no sabemos si nos acercamos.
-        val stopped = loc.hasSpeed() && loc.speed < MIN_SPEED_MPS
-        val approaching = previous != null && distance < previous - MIN_APPROACH_STEP_M && !stopped
-        approachStreak = if (approaching) approachStreak + 1 else 0
-
-        val trigger = Store.outTriggerMeters(this)
-        if (distance <= trigger && approachStreak >= APPROACH_READINGS) {
-            Store.log(this, "A ${distance.toInt()} m del portón de salida y acercándome")
-            doCall(Store.GATE_OUT, "vigía de salida", force = false, auto = true)
+        if (shouldCall(gate, distance)) {
+            Store.log(this, "A ${distance.toInt()} m del portón de $label: llamo")
+            doCall(gate, "vigía de ${label.lowercase()}", force = false, auto = true)
         } else {
             goForeground(distance)
         }
+    }
+
+    private fun shouldCall(gate: String, distance: Float): Boolean {
+        if (gate == Store.GATE_IN) {
+            // Igual que la geocerca del portón de entrada: estando AFUERA,
+            // llegar a su radio basta.
+            return distance <= Store.inRadius(this)
+        }
+        val trigger = Store.outTriggerMeters(this)
+        if (distance > trigger) return false
+        // Si el estacionamiento queda lejos del portón, estar cerca del portón
+        // ya prueba que vas saliendo, aunque estés detenido esperando que abra.
+        val parkedToGate = meters(Store.homeLat(this), Store.homeLng(this), Store.outLat(this), Store.outLng(this))
+        if (parkedToGate >= trigger + PARKED_MARGIN_M) return true
+        // Estacionamiento al lado del portón: exige haberse acercado.
+        return distance <= maxDistance - MIN_APPROACH_M
+    }
+
+    private fun distanceTo(loc: Location, gate: String): Float =
+        if (gate == Store.GATE_IN) meters(loc.latitude, loc.longitude, Store.inLat(this), Store.inLng(this))
+        else meters(loc.latitude, loc.longitude, Store.outLat(this), Store.outLng(this))
+
+    private fun meters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+        val out = FloatArray(1)
+        Location.distanceBetween(lat1, lng1, lat2, lng2, out)
+        return out[0]
     }
 
     // ------------------------------------------------------------------
@@ -297,9 +340,10 @@ class GateService : Service() {
     private fun goForeground(distance: Float? = null) {
         val inside = Store.isInside(this)
         val state = if (inside) "Adentro" else "Afuera"
+        val watching = watchGate?.let { "vigilando ${Caller.label(it).lowercase()}" }
         val detail = when {
-            distance != null -> "$state · vigilando salida (${distance.toInt()} m)"
-            watching -> "$state · vigilando salida"
+            watching != null && distance != null -> "$state · $watching (${distance.toInt()} m)"
+            watching != null -> "$state · $watching"
             !Store.isEnabled(this) -> "Desactivado"
             else -> "$state · esperando geocerca"
         }

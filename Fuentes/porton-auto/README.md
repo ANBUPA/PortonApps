@@ -16,11 +16,12 @@ es de otro orden de magnitud comparado con un timer propio pidiendo GPS.
 
 La ubicación sola no sirve para saber si estás llegando o saliendo: los dos
 portones y tu casa están en el mismo barrio. Lo que define la intención es de
-dónde venías. La app mantiene un estado `ADENTRO / AFUERA` con cuatro geocercas:
+dónde venías. La app mantiene un estado `ADENTRO / AFUERA` con cinco geocercas:
 
 | Geocerca | Centro | Radio por defecto | Qué hace |
 |---|---|---|---|
-| `home_zone` | tu casa | 300 m | Al **salir** → estado AFUERA |
+| `approach_zone` | portón de entrada | 1500 m (fijo) | Al **entrar** estando AFUERA → arma el vigía de entrada. Al **salir** → lo apaga |
+| `home_zone` | tu casa | 300 m | Al **salir** → estado AFUERA. Al **entrar** estando AFUERA → arma el vigía de entrada |
 | `parked_zone` | tu casa | 60 m | Al **entrar** → estado ADENTRO. Al **salir** → arma el vigía de salida |
 | `gate_in` | portón de entrada | 150 m | Al entrar → si estoy AFUERA, llama al número de entrada |
 | `gate_out` | portón de salida | 150 m | Al entrar → si estoy ADENTRO, llama al número de salida y pasa a AFUERA |
@@ -29,17 +30,24 @@ dónde venías. La app mantiene un estado `ADENTRO / AFUERA` con cuatro geocerca
 eso entrar a `home_zone` **no** cambia el estado: si lo hiciera, bloquearía la
 llamada de entrada que viene un momento después.
 
-### El vigía de salida
+### Los vigías de entrada y salida
 
-Si tu portón de salida queda a menos de 100 m de donde estacionas, tu auto ya
-está *dentro* de la geocerca `gate_out` cuando te subes, y una geocerca no
-dispara un evento de ENTRADA si nunca saliste. Para ese caso la app usa tu idea
-original, pero activada por movimiento en vez de por reloj: al salir de
-`parked_zone` arranca un seguimiento de alta precisión cada 8 segundos y llama
-cuando estás a menos de X metros del portón **y acercándote**: exige dos
-lecturas seguidas en que la distancia baje al menos 3 m, descarta lecturas con
-precisión peor que 25 m (GPS bajo techo) y las que indican que el auto está
-detenido. Así no dispara estando estacionado al lado. Se apaga solo a los 12
+Las geocercas solas no bastan cuando los portones están cerca de la casa: con
+el teléfono bloqueado Android revisa la ubicación de vez en cuando, y en un
+trayecto corto puede no ubicarte hasta que ya estás en el portón. Por eso la
+app usa tu idea original, activada por las geocercas en vez de por reloj: un
+**vigía** que sigue el GPS cada 5 segundos y mide la distancia al portón.
+
+- **Vigía de entrada**: se arma al entrar a `approach_zone` (o a `home_zone`)
+  estando AFUERA. Llama al portón de entrada cuando estás a menos de su radio.
+- **Vigía de salida**: se arma al salir de `parked_zone` estando ADENTRO. Llama
+  al portón de salida cuando estás a menos de la distancia "Disparo salida",
+  aunque estés detenido esperando que abra. Si estacionas a menos de esa
+  distancia + 30 m del portón, además exige haberte acercado 15 m, para no
+  disparar estando estacionado al lado.
+
+Los dos descartan lecturas con precisión peor que 40 m, anotan cada lectura en
+el registro (distancia, precisión y velocidad) y se apagan solos a los 15
 minutos o al colocar la llamada.
 
 Además, cuando la app llama sola al portón de entrada pasa el estado a ADENTRO

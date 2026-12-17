@@ -12,8 +12,12 @@ import com.google.android.gms.location.GeofencingEvent
  * entrada de salida porque los dos portones y la casa están cerca. Lo que
  * distingue es el *contexto*: si venía de afuera o si estaba adentro.
  *
+ *   entrar a APROXIMACIÓN -> si AFUERA, arma el vigía de entrada
+ *   salir de APROXIMACIÓN -> desarma el vigía de entrada
+ *   entrar a ZONA_CASA    -> si AFUERA, arma el vigía de entrada (por si la
+ *                            zona de aproximación no avisó)
  *   salir de ZONA_CASA    -> estado = AFUERA  (y desarma el vigía de salida)
- *   entrar a ZONA_PARKED  -> estado = ADENTRO (llegué a la casa)
+ *   entrar a ZONA_PARKED  -> estado = ADENTRO (llegué a la casa; desarma el vigía)
  *   salir de ZONA_PARKED  -> si ADENTRO, arma el vigía de salida
  *   entrar a PORTON_IN    -> si AFUERA, llamar al número de entrada y pasar a ADENTRO
  *   entrar a PORTON_OUT   -> si ADENTRO, llamar al número de salida y pasar a AFUERA
@@ -57,23 +61,34 @@ class GeofenceReceiver : BroadcastReceiver() {
         val exiting = transition == Geofence.GEOFENCE_TRANSITION_EXIT
 
         when (id) {
+            Geofences.ID_APPROACH -> {
+                if (entering) {
+                    Store.log(ctx, "Entré a la zona de aproximación")
+                    armEntryWatch(ctx)
+                } else if (exiting) {
+                    Store.log(ctx, "Salí de la zona de aproximación")
+                    GateService.disarmWatch(ctx, Store.GATE_IN)
+                }
+            }
+
             Geofences.ID_HOME -> {
                 if (exiting) {
                     Store.setInside(ctx, false)
-                    GateService.disarmExit(ctx)
+                    GateService.disarmWatch(ctx, Store.GATE_OUT)
                     Store.log(ctx, "Salí de la zona del condominio -> estado AFUERA")
                 } else if (entering) {
                     // No cambiamos el estado aquí: esta zona es más grande que la
                     // del portón, así que se cruza ANTES de llegar al portón y
                     // marcarse como ADENTRO bloquearía la llamada de entrada.
                     Store.log(ctx, "Entré a la zona del condominio")
+                    armEntryWatch(ctx)
                 }
             }
 
             Geofences.ID_PARKED -> {
                 if (entering) {
                     Store.setInside(ctx, true)
-                    GateService.disarmExit(ctx)
+                    GateService.disarmWatch(ctx)
                     Store.log(ctx, "Llegué a la casa -> estado ADENTRO")
                 } else if (exiting && Store.isInside(ctx)) {
                     if (Store.inEntryGrace(ctx)) {
@@ -81,7 +96,7 @@ class GeofenceReceiver : BroadcastReceiver() {
                         return
                     }
                     Store.log(ctx, "Me alejo de la casa estando adentro -> armo vigía de salida")
-                    GateService.armExit(ctx)
+                    GateService.armWatch(ctx, Store.GATE_OUT)
                 }
             }
 
@@ -113,5 +128,16 @@ class GeofenceReceiver : BroadcastReceiver() {
                 GateService.callGate(ctx, Store.GATE_OUT, "geocerca de salida", auto = true)
             }
         }
+    }
+
+    /** Arma el vigía de entrada si corresponde: solo AFUERA y no recién saliendo. */
+    private fun armEntryWatch(ctx: Context) {
+        if (Store.isInside(ctx)) return
+        if (Store.inExitGrace(ctx)) {
+            Store.log(ctx, "Recién salí: no armo vigía de entrada")
+            return
+        }
+        Store.log(ctx, "Vengo de afuera -> armo vigía de entrada")
+        GateService.armWatch(ctx, Store.GATE_IN)
     }
 }
