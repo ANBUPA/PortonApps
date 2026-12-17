@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Portón Auto"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Estado: —"
+            android:textSize="15sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/swEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Automatización activa" />
+
+        <!-- CASA -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="1. Tu casa / estacionamiento" />
+
+        <TextView
+            style="@style/Hint"
+            android:text="Define si estás adentro o afuera del condominio. Párate donde estacionas y toca el botón." />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etHomeLat"
+                style="@style/Half"
+                android:hint="Latitud casa" />
+            <EditText
+                android:id="@+id/etHomeLng"
+                style="@style/Half"
+                android:hint="Longitud casa" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnHomeHere"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Usar mi ubicación actual" />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etParkedRadius"
+                style="@style/Half"
+                android:hint="Radio casa (m)"
+                android:inputType="number" />
+            <EditText
+                android:id="@+id/etHomeRadius"
+                style="@style/Half"
+                android:hint="Radio condominio (m)"
+                android:inputType="number" />
+        </LinearLayout>
+
+        <!-- ENTRADA -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="2. Portón de ENTRADA" />
+
+        <TextView
+            style="@style/Hint"
+            android:text="Marca el punto parado en el portón. El radio es dónde se dispara la llamada: 120-150 m da tiempo a que abra." />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etInLat"
+                style="@style/Half"
+                android:hint="Latitud entrada" />
+            <EditText
+                android:id="@+id/etInLng"
+                style="@style/Half"
+                android:hint="Longitud entrada" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnInHere"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Usar mi ubicación actual" />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etInRadius"
+                style="@style/Half"
+                android:hint="Radio (m)"
+                android:inputType="number" />
+            <EditText
+                android:id="@+id/etInPhone"
+                style="@style/Half"
+                android:hint="Número entrada"
+                android:inputType="phone" />
+        </LinearLayout>
+
+        <!-- SALIDA -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="3. Portón de SALIDA" />
+
+        <TextView
+            style="@style/Hint"
+            android:text="Si este portón queda a menos de 100 m de tu estacionamiento, la geocerca sola no alcanza: ahí entra el vigía de distancia." />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etOutLat"
+                style="@style/Half"
+                android:hint="Latitud salida" />
+            <EditText
+                android:id="@+id/etOutLng"
+                style="@style/Half"
+                android:hint="Longitud salida" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnOutHere"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Usar mi ubicación actual" />
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etOutRadius"
+                style="@style/Half"
+                android:hint="Radio (m)"
+                android:inputType="number" />
+            <EditText
+                android:id="@+id/etOutPhone"
+                style="@style/Half"
+                android:hint="Número salida"
+                android:inputType="phone" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/etOutTrigger"
+                style="@style/Half"
+                android:hint="Disparo salida (m)"
+                android:inputType="number" />
+            <EditText
+                android:id="@+id/etCooldown"
+                style="@style/Half"
+                android:hint="Cooldown (s)"
+                android:inputType="number" />
+        </LinearLayout>
+
+        <!-- ACCIONES -->
+        <TextView
+            style="@style/SectionTitle"
+            android:text="4. Guardar y permisos" />
+
+        <Button
+            android:id="@+id/btnSave"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Guardar y activar" />
+
+        <Button
+            android:id="@+id/btnPerms"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Pedir permisos" />
+
+        <Button
+            android:id="@+id/btnBattery"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Quitar optimización de batería" />
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="5. Probar" />
+
+        <LinearLayout style="@style/Row">
+            <Button
+                android:id="@+id/btnTestIn"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="Llamar entrada" />
+            <Button
+                android:id="@+id/btnTestOut"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Llamar salida" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Row">
+            <Button
+                android:id="@+id/btnSimInside"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="Forzar ADENTRO" />
+            <Button
+                android:id="@+id/btnSimOutside"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="Forzar AFUERA" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/SectionTitle"
+            android:text="Registro de eventos" />
+
+        <TextView
+            android:id="@+id/tvLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:textSize="12sp"
+            android:text="—" />
+
+        <Button
+            android:id="@+id/btnClearLog"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Limpiar registro" />
+
+    </LinearLayout>
+</ScrollView>
